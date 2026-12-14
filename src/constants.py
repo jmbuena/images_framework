@@ -76,6 +76,11 @@ class Classifiers(Enum):
     """
     RESNET15_RECOGNITION = 'resnet15_recognition'
     CVPRW26_RECOGNITION = 'cvprw26_recognition'
+    ECCVW26_RECOGNITION = 'eccvw26_recognition'
+    BMVC26_RECOGNITION = 'bmvc26_recognition'
+    KIMOI26_RECOGNITION = 'kimoi26_recognition'
+    FSFM25_RECOGNITION = 'fsfm25_recognition'
+    ECCV26_TAD = 'eccv26_tad'
 
 
 @unique

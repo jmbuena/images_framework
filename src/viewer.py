@@ -109,29 +109,55 @@ class Viewer:
     def text(self, image, text, pt, scale, color):
         cv2.putText(self.get_image(image), text, pt, cv2.FONT_HERSHEY_SIMPLEX, scale, color)
 
-    def show(self, delay):
-        canvas = None
-        for key in self._geoimages:
-            frame = cv2.cvtColor(self._geoimages[key].img, cv2.COLOR_RGB2BGR)
-            canvas = frame if canvas is None else np.hstack((canvas, frame))  # stack images in sequence horizontally
+    def show(self, delay, as_video=False):
         cv2.namedWindow(self._window_title, cv2.WINDOW_AUTOSIZE | cv2.WINDOW_KEEPRATIO | cv2.WINDOW_GUI_NORMAL)
         cv2.moveWindow(self._window_title, 0, 0)
-        cv2.imshow(self._window_title, canvas)
-        cv2.waitKey(delay)
-        # cv2.destroyWindow(self._window_title)
+        if as_video:
+            for key in self._geoimages:
+                frame = cv2.cvtColor(self._geoimages[key].img, cv2.COLOR_RGB2BGR)
+                cv2.imshow(self._window_title, frame)
+                if cv2.waitKey(delay) == 27:
+                    break
+        else:
+            canvas = None
+            for key in self._geoimages:
+                frame = cv2.cvtColor(self._geoimages[key].img, cv2.COLOR_RGB2BGR)
+                canvas = frame if canvas is None else np.hstack((canvas, frame))  # stack images in sequence horizontally
+            cv2.imshow(self._window_title, canvas)
+            cv2.waitKey(delay)
         self._geoimages.clear()
 
-    def save(self, path):
+    def save(self, path, as_video=False, format='tif', fps=-1, codec=''):
+        # Save all frames in self._geoimages as a video or panorama file
         import uuid
+        if not self._geoimages:
+            raise ValueError('No frames available')
         filename = str(uuid.uuid4())
-        canvas = None
-        # h, w, c = next(iter(self._geoimages.values())).img.shape
-        # video = cv2.VideoWriter(path+filename+'.avi', fourcc=cv2.VideoWriter_fourcc(*'XVID'), fps=30, frameSize=(w, h))
+        output_file = f'{path}{filename}.{format}'
+        # Get dimensions from first frame (ff) and validate all frames
+        ff_key = next(iter(self._geoimages.keys()))
+        expected_shape = self._geoimages[ff_key].img.shape
         for key in self._geoimages:
-            frame = cv2.cvtColor(self._geoimages[key].img, cv2.COLOR_RGB2BGR)
-            canvas = frame if canvas is None else np.hstack((canvas, frame))  # stack images in sequence horizontally
-        #     video.write(frame)
-        # video.release()
-        canvas = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)
-        save_geoimage(path+filename+'.tif', canvas, self._geoimages[key].profile)
+            frame_shape = self._geoimages[key].img.shape
+            if frame_shape != expected_shape:
+                self._geoimages.clear()
+                raise RuntimeError(f'Frame size mismatch: expected {expected_shape}, got {frame_shape} for frame {key}.')
+        # Write frames
+        if as_video:
+            vw = cv2.VideoWriter(output_file, fourcc=cv2.VideoWriter_fourcc(*codec), fps=fps, frameSize=(expected_shape[1], expected_shape[0]))
+            if not vw.isOpened():
+                self._geoimages.clear()
+                raise RuntimeError(f'Failed to create video writer for {output_file}. Check codec and format compatibility.')
+            for key in self._geoimages:
+                frame = cv2.cvtColor(self._geoimages[key].img, cv2.COLOR_RGB2BGR)
+                vw.write(frame)
+            vw.release()
+        else:
+            canvas = None
+            for key in self._geoimages:
+                frame = cv2.cvtColor(self._geoimages[key].img, cv2.COLOR_RGB2BGR)
+                canvas = frame if canvas is None else np.hstack((canvas, frame))  # stack images in sequence horizontally
+            canvas = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)
+            save_geoimage(output_file, canvas, self._geoimages[key].profile)
         self._geoimages.clear()
+        print(f'Viewer saved to {output_file}')
